@@ -1,4 +1,6 @@
 <script setup lang="ts">
+const theme=useTheme()
+onMounted(()=>theme.init())
 import {gsap} from "gsap"
 import Landing from './Landing.vue'
 import {createPinia,defineStore} from 'pinia'
@@ -248,7 +250,8 @@ async function revokeAttestation(pid:string){
 <button class="mobile" aria-label="Navigation" @click="side=!side"><I n="menu"/></button>
 <button class="brand" @click="go()"><I n="shield-check"/><div>Pandora Shield<small>Protection de code & Licences DRM</small></div></button>
 <div class="flex-1"></div>
-<button class="bell" aria-label="Notifications" @click="panel==='notifications'?panel='':submit('seen',{})"><I n="bell"/><i v-if="d.notifications.some((n:any)=>!n.seen)"/></button>
+<button class="theme-toggle" type="button" :aria-label="theme.dark.value?'Passer au thème clair':'Passer au thème sombre'" @click="theme.toggle()"><svg v-if="!theme.dark.value" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg><svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path stroke-linecap="round" d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
+ <button class="bell" aria-label="Notifications" @click="panel==='notifications'?panel='':submit('seen',{})"><I n="bell"/><i v-if="d.notifications.some((n:any)=>!n.seen)"/></button>
 <button class="profile" @click="panel=panel==='profile'?'':'profile'"><b>{{d.me.name[0]}}</b><div>{{d.me.name}}<small>{{admin?'Administration':'Compte client'}}</small></div><I n="chevron-down"/></button>
 <div v-if="panel" class="popup box">
 <template v-if="panel==='profile'"><p>{{d.me.email}}</p><h2>Sessions connectées</h2><div v-for="x in sessions" :key="x.id" class="session-row"><span>{{dt(x.createdAt,true)}}<small>{{x.current?'Cet appareil':'Autre appareil'}}</small></span><button v-if="!x.current" @click="revokeSession(x.id)">Fermer</button></div><button @click="submit('logout',{})"><I n="log-out"/>Déconnexion</button></template>

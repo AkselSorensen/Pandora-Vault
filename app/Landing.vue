@@ -1,4 +1,6 @@
 <script setup lang="ts">
+const theme=useTheme()
+onMounted(()=>theme.init())
 const emit=defineEmits<{access:[signup:boolean]}>()
 // Scénarios illustratifs de la démo : le moteur réel décide côté serveur.
 type Key='authorized'|'rogue'|'revoked'
@@ -88,7 +90,8 @@ function jump(id:string){document.getElementById(id)?.scrollIntoView({behavior:m
     <a href="#faq" class="transition-colors hover:text-zinc-950" @click.prevent="jump('faq')">FAQ</a>
    </nav>
    <div class="flex items-center gap-2.5">
-    <button class="rounded-xl bg-zinc-100/80 px-3.5 py-2 text-sm font-medium text-zinc-700 transition-all hover:bg-zinc-200/70 hover:text-zinc-950" @click="emit('access',false)">Connexion</button>
+    <button type="button" class="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-700 transition-all hover:bg-zinc-50" :aria-label="theme.dark.value?'Passer au thème clair':'Passer au thème sombre'" @click="theme.toggle()"><svg v-if="!theme.dark.value" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg><svg v-else class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path stroke-linecap="round" d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
+   <button class="rounded-xl bg-zinc-100/80 px-3.5 py-2 text-sm font-medium text-zinc-700 transition-all hover:bg-zinc-200/70 hover:text-zinc-950" @click="emit('access',false)">Connexion</button>
     <button class="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-zinc-950 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-all hover:bg-rose-600 active:scale-[0.98]" @click="emit('access',true)">Obtenir un devis</button>
    </div>
   </div>
