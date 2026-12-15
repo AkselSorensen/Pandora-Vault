@@ -135,3 +135,17 @@ model Nonce {
  createdAt DateTime @default(now())
  token String @unique
 }
+
+model Attestation {
+ id Int @id @default(autoincrement())
+ createdAt DateTime @default(now())
+ publicId String @unique
+ requestId Int
+ scriptId Int
+ userId Int
+ zipSha256 String
+ body String
+ signature String
+ keyId String
+ @@unique([requestId, zipSha256])
+}

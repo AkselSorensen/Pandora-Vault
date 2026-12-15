@@ -255,6 +255,13 @@ function confirmSave(){if(confirm('Appliquer les changements ?'))submit(view.val
 <button v-if="admin&&r.licenseId&&r.status==='Terminée'" @click="go('Autorisation',{licenseId:r.licenseId})"><I n="server"/>Ajouter une IP à cette licence</button><p v-if="!detail.messages.some((m:any)=>m.body===r.description)">{{r.description}}</p><p>{{r.host}} {{r.ip}} {{r.reference}}</p><p>{{r.options}}</p>
 <div v-for="a in detail.files"><button @click="download(a.id)"><I n="download"/>{{a.kind}} · {{a.name}}</button><details><summary>Contenu et empreinte</summary><pre>{{a.manifest}}
 SHA-256 · {{a.hash}}</pre></details></div>
+<template v-if="detail.attestations?.length">
+<h2>Certificats</h2>
+<div v-for="c in detail.attestations" :key="c.publicId" class="cert">
+<small>Attestation {{c.publicId}} · {{dt(c.createdAt,true)}}</small>
+<div class="tools"><a class="tag" :href="'/api/certificate?id='+c.publicId+'&format=pdf'">Télécharger le certificat PDF</a><a class="tag" :href="'/api/certificate?id='+c.publicId+'&format=json'">JSON signé</a></div>
+</div>
+</template>
 <h2>Historique et messages</h2>
 <article v-for="m in detail.messages"><small>{{m.name}} · {{dt(m.createdAt,true)}} {{m.internal?' · Interne':''}}</small>{{m.body}}</article>
 <form @submit.prevent="submit('message',{id:r.id,body:msg,internal})">
@@ -285,6 +292,13 @@ SHA-256 · {{a.hash}}</pre></details></div>
 <button class="primary" :disabled="busy" @click="review">M’assigner et valider</button></template>
 </section></div>
 <section v-if="view==='Script'" class="box form"><h2>#{{selected.id}} · {{selected.name}}</h2><p>{{selected.description}}</p><p>{{selected.language}} · {{selected.platform}}</p>
+<template v-if="d.attestations.some((a:any)=>a.scriptId===selected.id)">
+<h2>Certificats</h2>
+<div v-for="c in d.attestations.filter((a:any)=>a.scriptId===selected.id)" :key="c.publicId" class="cert">
+<small>Attestation {{c.publicId}} · {{dt(c.createdAt,true)}}</small>
+<div class="tools"><a class="tag" :href="'/api/certificate?id='+c.publicId+'&format=pdf'">Certificat PDF</a><a class="tag" :href="'/api/certificate?id='+c.publicId+'&format=json'">JSON signé</a></div>
+</div>
+</template>
 <button v-for="l in d.licenses.filter((a:any)=>a.scriptId===selected.id)" @click="editLicense(l)">Licence #{{l.id}} · {{status(l)}}</button>
 <button v-for="item in d.requests.filter((a:any)=>a.scriptId===selected.id)" @click="run(()=>openRequest(item.id))">v{{item.version}} · Fichiers et suivi <I n="arrow-right"/></button>
 <button v-if="admin" @click="go('Nouvelle licence',{id:selected.id})">Générer une licence</button></section>

@@ -1,7 +1,38 @@
 import {PrismaClient} from '@prisma/client'
 import {randomBytes, scryptSync, timingSafeEqual, createHmac} from 'node:crypto'
 import {hash,ipOf,otp,decision,seal,unseal,signature,publicKey} from '../security'
+import {type Check,canonical,checkArtifact,issueAttestation,attestationPublicKey} from '../attestation'
+import {certificatePdf} from '../certificate'
 const db=new PrismaClient()
+const CHECK_RESULTS=['Réussi','Échoué','Non testé']
+const text=(v:unknown,max:number)=>{requireThat(typeof v==='string'&&v.length<=max&&!v.includes('\0'),'Contrôle invalide');return v as string}
+function parseCheck(c:any):Check{
+ requireThat(c&&typeof c==='object'&&CHECK_RESULTS.includes(c.result),'Contrôle invalide')
+ return {id:text(c.id,80),result:c.result,testedAt:text(c.testedAt,40),environment:text(c.environment,120),engineVersion:text(c.engineVersion,80),verifier:text(c.verifier,120),evidenceRef:text(c.evidenceRef,200),fileSha256:text(c.fileSha256,64)}
+}
+// Vérification publique : n'expose ni le client, ni le nom du projet, ni les preuves internes.
+async function verifyPublic(publicId:string,zip:string|null){
+ try{
+ const row=await db.attestation.findUnique({where:{publicId}})
+ if(!row)return {verdict:'inconnu'}
+ const doc={body:JSON.parse(row.body),signature:row.signature}
+ const revoked=!!(await db.audit.findFirst({where:{action:'attestation-revoke',target:publicId}}))
+ const later=(await db.attestation.findMany({where:{scriptId:row.scriptId,createdAt:{gt:row.createdAt}}})).some(x=>JSON.parse(x.body).scriptVersion===doc.body.scriptVersion)
+ const verdict=checkArtifact(doc,attestationPublicKey(process.env.MASTER_KEY!),zip??doc.body.zipSha256,revoked)
+ return {
+ verdict:verdict==='valide'&&later?'remplacé':verdict,
+ fileMatch:zip?zip===doc.body.zipSha256:null,
+ publicId,
+ scriptVersion:doc.body.scriptVersion,
+ engine:doc.body.engine,
+ issuedAt:doc.body.issuedAt,
+ keyId:doc.body.keyId,
+ checks:doc.body.checks.map((c:Check)=>({id:c.id,result:c.result}))
+ }
+ }catch{
+ return {verdict:'indisponible'}
+ }
+}
 const random=()=>randomBytes(32).toString('hex')
 const rates=new Map<string,number>()
 setInterval(()=>rates.clear(),60000).unref()
@@ -40,8 +71,22 @@ export default defineEventHandler(async e=>{
  setResponseHeaders(e,{'content-type':'application/octet-stream','content-disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(file.name)})
  return send(e,unseal(file.data))
  }
+ if(a==='certificate'&&me){
+ const publicId=String(getQuery(e).id??'')
+ requireThat(/^[A-Za-z0-9_-]{24,40}$/.test(publicId),'Identifiant invalide')
+ const row=await db.attestation.findUnique({where:{publicId}})
+ requireThat(row,'Attestation introuvable',404)
+ requireThat(me.admin||row.userId===me.id,'Accès refusé',403)
+ const doc={body:JSON.parse(row.body),signature:row.signature}
+ if(String(getQuery(e).format)==='pdf'){
+ setResponseHeaders(e,{'content-type':'application/pdf','content-disposition':'attachment; filename="pandora-'+publicId+'.pdf"'})
+ return send(e,await certificatePdf(doc,process.env.APP_ORIGIN!))
+ }
+ setResponseHeaders(e,{'content-type':'application/json','content-disposition':'attachment; filename="pandora-'+publicId+'.json"'})
+ return {...doc,publicKey:attestationPublicKey(process.env.MASTER_KEY!)}
+ }
  requireThat(e.method==='POST'&&(a==='validate'||(getHeader(e,'origin')===process.env.APP_ORIGIN&&getHeader(e,'x-shield')==='1')),'Accès refusé',403)
- if(!['validate','register','login'].includes(a))requireThat(me,'Connexion requise',401)
+ if(!['validate','register','login','verify'].includes(a))requireThat(me,'Connexion requise',401)
  const multi=getHeader(e,'content-type')?.startsWith('multipart/form-data')
  const len=Number(getHeader(e,'content-length'))
  requireThat(len>0&&len<=(multi&&me?10600000:64000),'Taille de la requête incorrecte',413)
@@ -81,6 +126,12 @@ export default defineEventHandler(async e=>{
  if(Math.random()<0.03)await db.nonce.deleteMany({where:{createdAt:{lt:new Date(Date.now()-125000)}}})
  return result
  }
+ if(a==='verify'){
+ const publicId=typeof b.publicId==='string'&&/^[A-Za-z0-9_-]{24,40}$/.test(b.publicId)?b.publicId:''
+ requireThat(publicId,'Identifiant invalide')
+ const zip=typeof b.zipSha256==='string'&&/^[a-f0-9]{64}$/.test(b.zipSha256)?b.zipSha256:null
+ return await verifyPublic(publicId,zip)
+ }
  if(['login','register'].includes(a)){
  const email=field('email',true).toLowerCase(),pass=b.password
  requireThat(/^\S+@\S+\.\S+$/.test(email)&&typeof pass==='string'&&pass.length>=12&&pass.length<=256,'E-mail ou mot de passe invalide')
@@ -109,9 +160,9 @@ export default defineEventHandler(async e=>{
  if(a==='seen'){await db.notice.updateMany({where:{userId},data:{seen:true}});return {ok:true}}
  if(a==='state'){
  const query={where:scope,orderBy:newest}
- const [users,requests,scripts,licenses,servers,versions,products,notifications,logs,audit]=await Promise.all([
- admin?db.user.findMany({select:profile}):[me],db.request.findMany(query),db.script.findMany(query),db.license.findMany({...query,omit:visibleLicense}),db.server.findMany(query),db.version.findMany(query),db.product.findMany(),db.notice.findMany({where:{userId},orderBy:newest,take:50}),admin?db.log.findMany({orderBy:newest,take:500}):[],admin?db.audit.findMany({orderBy:newest,take:500}):[]])
- return {me,users:users.map(x=>({...x,role:x.admin?'admin':'client'})),requests,scripts,licenses,servers,versions,products,notifications,logs,audit}
+ const [users,requests,scripts,licenses,servers,versions,products,notifications,logs,audit,attestations]=await Promise.all([
+ admin?db.user.findMany({select:profile}):[me],db.request.findMany(query),db.script.findMany(query),db.license.findMany({...query,omit:visibleLicense}),db.server.findMany(query),db.version.findMany(query),db.product.findMany(),db.notice.findMany({where:{userId},orderBy:newest,take:50}),admin?db.log.findMany({orderBy:newest,take:500}):[],admin?db.audit.findMany({orderBy:newest,take:500}):[],db.attestation.findMany({where:scope,select:{publicId:true,createdAt:true,scriptId:true},orderBy:newest})])
+ return {me,users:users.map(x=>({...x,role:x.admin?'admin':'client'})),requests,scripts,licenses,servers,versions,products,notifications,logs,audit,attestations}
  }
 
  return await db.$transaction(async tx=>{
@@ -141,7 +192,7 @@ export default defineEventHandler(async e=>{
  }
  if(a==='detail'){
  const r=await request(id),where={requestId:id}
- return {r,files:await tx.file.findMany({where:{...where,...(!admin&&r.status!=='Terminée'?{kind:'Source'}:{})},select:metadata}),messages:await tx.message.findMany({where:admin?where:{...where,internal:false},orderBy:{id:'asc'}}),jobs:[]}
+ return {r,attestations:await tx.attestation.findMany({where:{requestId:id},select:{publicId:true,createdAt:true,zipSha256:true},orderBy:{id:'asc'}}),files:await tx.file.findMany({where:{...where,...(!admin&&r.status!=='Terminée'?{kind:'Source'}:{})},select:metadata}),messages:await tx.message.findMany({where:admin?where:{...where,internal:false},orderBy:{id:'asc'}}),jobs:[]}
  }
  if(a==='ticket'){
  const file=await tx.file.findUnique({where:{id:guarded(id)},select:{requestId:true,kind:true}})
@@ -227,6 +278,36 @@ export default defineEventHandler(async e=>{
  }
  if(a==='server'){
  await authorize(b.licenseId,field('host',true),field('ip',true),status(),b.entryId)
+ return ok
+ }
+ if(a==='attest'){
+ const r=await request(id)
+ requireThat(r.status==='Terminée'&&r.scriptId&&r.kind!=='Assistance'&&!r.kind.endsWith(' IP'),'Demande non livrée',409)
+ const file=await tx.file.findFirst({where:{requestId:id,kind:'Livrable'},orderBy:newest})
+ requireThat(file,'Livrable introuvable',409)
+ const engine=field('engine',true,20),manifestSha256=field('manifestSha256',true,64)
+ requireThat(['gmod','nanos'].includes(engine)&&/^[0-9a-f]{64}$/.test(manifestSha256),'Paramètres d’attestation invalides')
+ requireThat(Array.isArray(b.checks)&&b.checks.length<=64,'Contrôles invalides')
+ const checks:Check[]=b.checks.map(parseCheck)
+ let doc
+ try{
+ doc=issueAttestation({orderId:id,scriptId:r.scriptId!,scriptVersion:r.version,engine,zipSha256:file!.hash,manifestSha256,deliveryId:file!.id,checks},process.env.MASTER_KEY!)
+ }catch(err:any){
+ throw new Failure(err.message,409)
+ }
+ await tx.attestation.create({data:{publicId:doc.body.publicId,requestId:id,scriptId:r.scriptId!,userId:r.userId,zipSha256:file!.hash,body:canonical(doc.body),signature:doc.signature,keyId:doc.body.keyId}})
+ return {ok:true,publicId:doc.body.publicId}
+ }
+ if(a==='replace'){
+ const r=await request(id)
+ requireThat(r.status==='Terminée'&&r.scriptId&&r.kind!=='Assistance'&&!r.kind.endsWith(' IP'),'Demande non livrée',409)
+ requireThat(uploads.length===1,'Un seul fichier de remplacement')
+ await put(id,'Livrable')
+ await tx.message.create({data:{requestId:id,body:'Livrable remplacé · même version',internal:true,name:me.name}})
+ return ok
+ }
+ if(a==='attestation-revoke'){
+ requireThat(await tx.attestation.findUnique({where:{publicId:String(id)}}),'Attestation introuvable',404)
  return ok
  }
  const r=await request(id)
