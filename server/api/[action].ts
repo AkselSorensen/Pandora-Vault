@@ -3,7 +3,13 @@ import {randomBytes, scryptSync, timingSafeEqual, createHmac} from 'node:crypto'
 import {hash,ipOf,otp,decision,seal,unseal,signature,publicKey} from '../security'
 import {type Check,canonical,checkArtifact,issueAttestation,attestationPublicKey} from '../attestation'
 import {certificatePdf} from '../certificate'
+import {dossierPdf} from '../dossier'
 const db=new PrismaClient()
+async function attestationsOf(rid:number){
+ const rows=await db.attestation.findMany({where:{requestId:rid},select:{publicId:true,createdAt:true,zipSha256:true},orderBy:{id:'asc'}})
+ const revoked=new Set((await db.audit.findMany({where:{action:'attestation-revoke',target:{in:rows.map(x=>x.publicId)}},select:{target:true}})).map(x=>x.target))
+ return rows.map(x=>({...x,revoked:revoked.has(x.publicId)}))
+}
 const CHECK_RESULTS=['Réussi','Échoué','Non testé']
 const text=(v:unknown,max:number)=>{requireThat(typeof v==='string'&&v.length<=max&&!v.includes('\0'),'Contrôle invalide');return v as string}
 function parseCheck(c:any):Check{
@@ -164,6 +170,16 @@ export default defineEventHandler(async e=>{
  const {id:userId,admin}=me,scope=admin?{}:{userId},id=b.id
  if(a==='logout'){await db.session.deleteMany({where:{token}});deleteCookie(e,'shield',{path:'/'});return {ok:true}}
  if(a==='seen'){await db.notice.updateMany({where:{userId},data:{seen:true}});return {ok:true}}
+ if(a==='dossier'){
+ const rid=Number(b.id)
+ requireThat(Number.isSafeInteger(rid)&&rid>0,'Demande invalide')
+ const r=await db.request.findFirst({where:{id:rid,...scope}})
+ requireThat(r,'Demande introuvable',404)
+ const messages=await db.message.findMany({where:{requestId:rid,...(admin?{}:{internal:false})},orderBy:{id:'asc'}})
+ const files=await db.file.findMany({where:{requestId:rid},select:{name:true,kind:true,hash:true},orderBy:{id:'asc'}})
+ setResponseHeaders(e,{'content-type':'application/pdf','content-disposition':'attachment; filename="dossier-DR-'+rid+'.pdf"'})
+ return send(e,await dossierPdf({id:rid,kind:r.kind,name:r.name,status:r.status,createdAt:r.createdAt,messages,files}))
+ }
  if(a==='sessions'){
  const rows=await db.session.findMany({where:{userId,expires:{gt:new Date()}},select:{id:true,createdAt:true,expires:true,token:true},orderBy:{id:'desc'}})
  return {sessions:rows.map(x=>({id:x.id,createdAt:x.createdAt,expires:x.expires,current:x.token===token}))}
@@ -206,6 +222,11 @@ export default defineEventHandler(async e=>{
  return '\uFEFF'+[header.map(esc).join(','),...rows.map(r=>r.map(esc).join(','))].join('\r\n')
  }
  if(a==='state'){
+ const silentBefore=new Date(Date.now()-86400000)
+ for(const sv of await db.server.findMany({where:{...(admin?{}:{userId}),status:'Active',checkedAt:{lt:silentBefore}}})){
+ const body='Serveur silencieux · '+sv.name+' (#'+sv.id+')'
+ if(!await db.notice.findFirst({where:{userId:sv.userId,body,createdAt:{gt:silentBefore}}}))await db.notice.create({data:{userId:sv.userId,body,seen:false}})
+ }
  if(Math.random()<0.03){
  await db.session.deleteMany({where:{expires:{lt:new Date()}}})
  await db.log.deleteMany({where:{createdAt:{lt:new Date(Date.now()-400*86400000)}}})
@@ -248,7 +269,7 @@ export default defineEventHandler(async e=>{
  }
  if(a==='detail'){
  const r=await request(id),where={requestId:id}
- return {r,attestations:await tx.attestation.findMany({where:{requestId:id},select:{publicId:true,createdAt:true,zipSha256:true},orderBy:{id:'asc'}}),files:await tx.file.findMany({where:{...where,...(!admin&&r.status!=='Terminée'?{kind:'Source'}:{})},select:metadata}),messages:await tx.message.findMany({where:admin?where:{...where,internal:false},orderBy:{id:'asc'}}),jobs:[]}
+ return {r,attestations:await attestationsOf(id),files:await tx.file.findMany({where:{...where,...(!admin&&r.status!=='Terminée'?{kind:'Source'}:{})},select:metadata}),messages:await tx.message.findMany({where:admin?where:{...where,internal:false},orderBy:{id:'asc'}}),jobs:[]}
  }
  if(a==='ticket'){
  const file=await tx.file.findUnique({where:{id:guarded(id)},select:{requestId:true,kind:true}})

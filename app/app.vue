@@ -197,6 +197,36 @@ async function issueAttestation(){
   await openRequest(r.value.id)
  })
 }
+const globalQuery=ref('')
+const globalResults=computed(()=>{
+ const q=globalQuery.value.trim().toLowerCase()
+ if(q.length<2||!d.value)return []
+ const out:any[]=[]
+ for(const x of d.value.requests)if(JSON.stringify([x.id,x.name,x.kind,x.ip]).toLowerCase().includes(q))out.push({label:'DR-'+x.id+' · '+x.name,sub:x.kind+' · '+x.status,go:()=>run(()=>openRequest(x.id))})
+ for(const l of d.value.licenses)if(JSON.stringify([l.id,l.key,script(l.scriptId)?.name]).toLowerCase().includes(q))out.push({label:'Licence #'+l.id+' · '+(script(l.scriptId)?.name||''),sub:status(l),go:()=>go('Licences')})
+ for(const sv of d.value.servers)if(JSON.stringify([sv.name,sv.ip]).toLowerCase().includes(q))out.push({label:sv.name+' · '+sv.ip,sub:sv.status,go:()=>go('Serveurs')})
+ for(const sc of d.value.scripts)if(JSON.stringify([sc.id,sc.name]).toLowerCase().includes(q))out.push({label:'Script #'+sc.id+' · '+sc.name,sub:sc.language,go:()=>go('Script',sc)})
+ return out.slice(0,12)
+})
+const onboarding=computed(()=>{
+ const x=d.value
+ if(!x)return []
+ return [
+  {label:'Déposer un script',done:x.scripts.length>0},
+  {label:'Recevoir la version signée',done:x.versions.length>0},
+  {label:'Obtenir la licence',done:x.licenses.length>0},
+  {label:'Autoriser une première IP',done:x.servers.some((s:any)=>s.status==='Active')}
+ ]
+})
+async function revokeAttestation(pid:string){
+ const reason=prompt('Motif de la révocation (conservé dans le journal) :')
+ if(!reason||!reason.trim())return
+ await run(async()=>{
+  await api('attestation-revoke',{id:pid,status:reason.trim().slice(0,180)})
+  toast('Attestation révoquée')
+  await openRequest(detail.value.r.id)
+ })
+}
 </script>
 <template>
 <div v-if="notice" role="status" class="toast" :class="{bad}" @click="notice=''">{{notice}}</div>
@@ -233,6 +263,8 @@ async function issueAttestation(){
 <h1>{{home?(admin?'Administration':'Bonjour '+d.me.name.split(' ')[0]+','):view==='Suivi'?'DR-'+r.id+' · '+r.name:label(view)}}</h1>
 <p v-if="home">{{admin?'Suivez les demandes, les licences et les contrôles DRM.':'Gérez vos scripts, licences et autorisations de serveurs.'}}</p>
 <div v-if="home&&admin&&metrics" class="box metrics"><div class="heading"><h2>Indicateurs de la semaine</h2></div><div class="metric-row"><span>Demandes reçues</span><strong>{{metrics.requestsLastWeek}}</strong></div><div class="metric-row"><span>Refus de validation</span><strong>{{metrics.refusalsLastWeek}}</strong></div><div class="metric-row"><span>Licences expirant sous 30 jours</span><strong>{{metrics.licencesExpiringIn30Days}}</strong></div><div class="metric-row"><span>Demandes par statut</span><span>{{metrics.requestsByStatus.map((x:any)=>x.status+' '+x.count).join(' · ')||'—'}}</span></div></div>
+<div v-if="home&&!admin&&onboarding.some(x=>!x.done)" class="box onboarding"><div class="heading"><h2>Première protection</h2></div><div v-for="x in onboarding" :key="x.label" class="metric-row"><span>{{x.label}}</span><strong :class="x.done?'ok-text':''">{{x.done?'Fait':'À faire'}}</strong></div></div>
+<div v-if="home&&admin" class="box search-box"><input v-model="globalQuery" type="search" placeholder="Rechercher une demande, une licence, une IP, un script…" aria-label="Recherche globale"><div v-for="(x,i) in globalResults" :key="i" class="search-row" @click="x.go()"><span>{{x.label}}</span><small>{{x.sub}}</small></div></div>
 <div v-if="home" class="stats">
 <button v-for="([icon,title,value,sub,v],idx) in stats" :key="title" @click="go(v)"><em><I :n="icon"/></em><div>{{title}}<strong>{{value}}</strong><span class="tag" :class="idx===3||idx===5?'amber':'green'">{{sub}}</span></div></button>
 </div>
@@ -300,9 +332,10 @@ SHA-256 · {{a.hash}}</pre></details></div>
 <h2>Certificats</h2>
 <div v-for="c in detail.attestations" :key="c.publicId" class="cert">
 <small>Attestation {{c.publicId}} · {{dt(c.createdAt,true)}}</small><small>Badge Markdown : <code>{{badgeMarkdown(c.publicId)}}</code></small>
-<div class="tools"><a class="tag" :href="'/api/certificate?id='+c.publicId+'&format=pdf'">Télécharger le certificat PDF</a><a class="tag" :href="'/api/certificate?id='+c.publicId+'&format=json'">JSON signé</a></div>
+<div class="tools"><span v-if="c.revoked" class="tag red">Révoqué</span><button v-if="admin&&!c.revoked" @click="revokeAttestation(c.publicId)">Révoquer</button><a class="tag" :href="'/api/certificate?id='+c.publicId+'&format=pdf'">Télécharger le certificat PDF</a><a class="tag" :href="'/api/certificate?id='+c.publicId+'&format=json'">JSON signé</a></div>
 </div>
 </template>
+<div class="tools"><button @click="downloadFile('dossier',{id:r.id},'dossier-DR-'+r.id+'.pdf')"><I n="download"/>Exporter le dossier (PDF)</button></div>
 <h2>Historique et messages</h2>
 <article v-for="m in detail.messages"><small>{{m.name}} · {{dt(m.createdAt,true)}} {{m.internal?' · Interne':''}}</small>{{m.body}}</article>
 <form @submit.prevent="submit('message',{id:r.id,body:msg,internal})">
@@ -349,6 +382,7 @@ SHA-256 · {{a.hash}}</pre></details></div>
 <button class="primary" :disabled="busy" @click="review">M’assigner et valider</button></template>
 </section></div>
 <section v-if="view==='Script'" class="box form"><h2>#{{selected.id}} · {{selected.name}}</h2><p>{{selected.description}}</p><p>{{selected.language}} · {{selected.platform}}</p>
+<template v-if="d.versions.some((v:any)=>v.scriptId===selected.id)"><h2>Versions publiées</h2><div v-for="v in d.versions.filter((x:any)=>x.scriptId===selected.id)" :key="v.id" class="cert"><small>v{{v.version}} · {{dt(v.createdAt,true)}}</small></div></template>
 <template v-if="d.attestations.some((a:any)=>a.scriptId===selected.id)">
 <h2>Certificats</h2>
 <div v-for="c in d.attestations.filter((a:any)=>a.scriptId===selected.id)" :key="c.publicId" class="cert">
