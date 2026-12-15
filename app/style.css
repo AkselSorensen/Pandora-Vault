@@ -246,3 +246,7 @@ body:has(.lp)::before{display:none}
 .dark .lp .bg-rose-50\/60{background-color:color-mix(in srgb,var(--accent) 10%,transparent)}
 .dark .lp .shadow-card,.dark .lp .shadow-card-hover,.dark .lp .shadow-sm,.dark .lp .shadow-glow{box-shadow:0 1px 2px rgba(0,0,0,.5)}
 .dark .lp .bg-linear-to-b{background-image:linear-gradient(to bottom,var(--tw-gradient-from,transparent),transparent)}
+
+.dash-two{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-top:1rem}
+.dash-two .metric-row small{margin-top:2px}
+@media(max-width:900px){.dash-two{grid-template-columns:1fr}}

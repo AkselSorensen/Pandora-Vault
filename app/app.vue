@@ -74,6 +74,19 @@ function ask(kind='Protection',data:any={}){
 }
 function dismiss(){if(!busy.value)dialog.value?.close()}
 const refusals=computed(()=>{const logs=(d.value?.logs||[]).filter((x:any)=>x.reason!=='OK');const byReason:Record<string,number>={};const byLicence:Record<string,number>={};for(const x of logs){byReason[x.reason]=(byReason[x.reason]||0)+1;const k=x.licenseId?'#'+x.licenseId:'Inconnue';byLicence[k]=(byLicence[k]||0)+1}return {total:logs.length,byReason:Object.entries(byReason).sort((a,b)=>b[1]-a[1]),byLicence:Object.entries(byLicence).sort((a,b)=>b[1]-a[1]).slice(0,5)}})
+const issues=computed(()=>(d.value?.logs||[]).filter((x:any)=>x.reason!=='OK').slice(0,8))
+const usage=computed(()=>{
+ const m=new Map<string,any>()
+ for(const x of (d.value?.logs||[])){
+  if(!x.ip)continue
+  const k=x.ip+'|'+x.script
+  const cur=m.get(k)||{ip:x.ip,script:x.script,ok:0,last:null,lastReason:''}
+  if(x.reason==='OK')cur.ok++
+  if(!cur.last||new Date(x.createdAt)>new Date(cur.last)){cur.last=x.createdAt;cur.lastReason=x.reason}
+  m.set(k,cur)
+ }
+ return [...m.values()].map(u=>({...u,server:(d.value.servers.find((sv:any)=>sv.ip===u.ip)?.name)||'Serveur non nommé',scriptName:script(Number(u.script))?.name||'Script '+u.script})).sort((a,b)=>new Date(b.last).getTime()-new Date(a.last).getTime()).slice(0,10)
+})
 async function sendRequest(){
  if(busy.value)return
  failure.value=''
@@ -264,10 +277,21 @@ async function revokeAttestation(pid:string){
 <button v-if="!admin" @click="go('Assistance')"><I n="circle-question-mark"/>Support</button></aside>
 <main class="workspace" @click="panel='';side=false">
 <h1>{{home?(admin?'Administration':'Bonjour '+d.me.name.split(' ')[0]+','):view==='Suivi'?'DR-'+r.id+' · '+r.name:label(view)}}</h1>
+<div v-if="home&&admin" class="tools"><button @click="go('Autorisation')"><I n="server"/>Autoriser une IP</button><button class="primary" @click="go('Produit')"><I n="plus"/>Créer un produit</button></div>
 <p v-if="home">{{admin?'Suivez les demandes, les licences et les contrôles DRM.':'Gérez vos scripts, licences et autorisations de serveurs.'}}</p>
-<div v-if="home&&admin&&metrics" class="box metrics"><div class="heading"><h2>Indicateurs de la semaine</h2></div><div class="metric-row"><span>Demandes reçues</span><strong>{{metrics.requestsLastWeek}}</strong></div><div class="metric-row"><span>Refus de validation</span><strong>{{metrics.refusalsLastWeek}}</strong></div><div class="metric-row"><span>Licences expirant sous 30 jours</span><strong>{{metrics.licencesExpiringIn30Days}}</strong></div><div class="metric-row"><span>Demandes par statut</span><span>{{metrics.requestsByStatus.map((x:any)=>x.status+' '+x.count).join(' · ')||'—'}}</span></div></div>
+<div v-if="home&&admin&&metrics" class="box metrics"><div class="heading"><h2>Indicateurs de la semaine</h2><span class="tag">7 derniers jours</span></div><div class="metric-row"><span>Demandes reçues</span><strong>{{metrics.requestsLastWeek}}</strong></div><div class="metric-row"><span>Refus de validation</span><strong>{{metrics.refusalsLastWeek}}</strong></div><div class="metric-row"><span>Licences expirant sous 30 jours</span><strong>{{metrics.licencesExpiringIn30Days}}</strong></div><div class="metric-row"><span>Demandes par statut</span><span>{{metrics.requestsByStatus.map((x:any)=>x.status+' '+x.count).join(' · ')||'—'}}</span></div></div>
 <div v-if="home&&!admin&&onboarding.some(x=>!x.done)" class="box onboarding"><div class="heading"><h2>Première protection</h2></div><div v-for="x in onboarding" :key="x.label" class="metric-row"><span>{{x.label}}</span><strong :class="x.done?'ok-text':''">{{x.done?'Fait':'À faire'}}</strong></div></div>
 <div v-if="home&&admin" class="box search-box"><input v-model="globalQuery" type="search" placeholder="Rechercher une demande, une licence, une IP, un script…" aria-label="Recherche globale"><div v-for="(x,i) in globalResults" :key="i" class="search-row" @click="x.go()"><span>{{x.label}}</span><small>{{x.sub}}</small></div></div>
+<div v-if="home&&admin" class="dash-two">
+ <div class="box"><div class="heading"><h2>Derniers soucis</h2></div>
+  <p v-if="!issues.length">Aucun refus récent.</p>
+  <div v-for="(x,i) in issues" :key="i" class="metric-row"><span>{{dt(x.createdAt,true)}} · {{x.ip}}<small>Script {{x.script}} · licence {{x.licenseId ? '#'+x.licenseId : 'inconnue'}}</small></span><strong class="bad">{{x.reason}}</strong></div>
+ </div>
+ <div class="box"><div class="heading"><h2>Serveurs qui utilisent les addons</h2></div>
+  <p v-if="!usage.length">Aucune validation enregistrée.</p>
+  <div v-for="u in usage" :key="u.ip+'|'+u.script" class="metric-row"><span>{{u.server}} · {{u.ip}}<small>{{u.scriptName}} · {{u.ok}} démarrage(s) autorisé(s)</small></span><strong :class="u.lastReason==='OK'?'ok-text':'bad'">{{u.lastReason==='OK'?'OK':u.lastReason}}</strong></div>
+ </div>
+</div>
 <div v-if="home" class="stats">
 <button v-for="([icon,title,value,sub,v],idx) in stats" :key="title" @click="go(v)"><em><I :n="icon"/></em><div>{{title}}<strong>{{value}}</strong><span class="tag" :class="idx===3||idx===5?'amber':'green'">{{sub}}</span></div></button>
 </div>
