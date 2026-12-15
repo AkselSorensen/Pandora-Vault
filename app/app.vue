@@ -159,6 +159,23 @@ const r=computed(()=>detail.value?.r)
 const label=(v:string)=>!admin.value&&['Scripts','Licences','Serveurs','Demandes'].includes(v)?'Mes '+v.toLowerCase()+(v==='Serveurs'?' (Whitelist)':''):v
 function confirmRotation(){if(confirm('Invalider la clé actuelle ?'))submit('rotate',{id:f.value.id})}
 function confirmSave(){if(confirm('Appliquer les changements ?'))submit(view.value==='Licence'?'license':view.value==='Autorisation'?'server':'issue')}
+const ATTEST_CHECKS=['signed-manifest','file-hashes','no-secrets-in-zip','start-authorized','refuse-unauthorized-ip','refuse-revoked-license','refuse-wrong-version','refuse-tampered-file','refuse-expired-ticket','functions-stopped-on-disable','kimetsu-screen']
+const attestForm=ref({engine:'nanos',manifestSha256:'',environment:'',engineVersion:'',verifier:'',testedAt:'',results:Object.fromEntries(ATTEST_CHECKS.map(id=>[id,{result:'Non testé',evidenceRef:''}]))})
+const attestable=computed(()=>!!r.value&&r.value.status==='Terminée'&&!r.value.kind.endsWith(' IP')&&r.value.kind!=='Assistance')
+function attestChecks(){
+ const f=attestForm.value
+ const file=[...(detail.value?.files||[])].filter((x:any)=>x.kind==='Livrable').at(-1)
+ const testedAt=f.testedAt?f.testedAt+'T00:00:00Z':''
+ return ATTEST_CHECKS.map(id=>({id,result:f.results[id].result,testedAt,environment:f.environment,engineVersion:f.engineVersion,verifier:f.verifier,evidenceRef:f.results[id].evidenceRef,fileSha256:file?.hash||''}))
+}
+async function issueAttestation(){
+ const f=attestForm.value
+ await run(async()=>{
+  const out=await api('attest',{id:r.value.id,engine:f.engine,manifestSha256:f.manifestSha256,checks:attestChecks()})
+  toast('Attestation émise · '+out.publicId)
+  await openRequest(r.value.id)
+ })
+}
 </script>
 <template>
 <div v-if="notice" role="status" class="toast" :class="{bad}" @click="notice=''">{{notice}}</div>
@@ -267,6 +284,22 @@ SHA-256 · {{a.hash}}</pre></details></div>
 <form @submit.prevent="submit('message',{id:r.id,body:msg,internal})">
 <textarea v-model="msg" placeholder="Votre message" required/><label v-if="admin" class="line"><input type="checkbox" v-model="internal">Note interne</label>
 <button :disabled="busy">Envoyer</button></form>
+</section>
+<section v-if="admin&&attestable" class="box form" data-testid="attest">
+<h2>Attestation par version</h2>
+<p>Ne sélectionnez « Réussi » que pour un essai réel du livrable. Les contrôles restent « Non testé » par défaut.</p>
+<label>Moteur<select v-model="attestForm.engine"><option value="nanos">nanos world</option><option value="gmod">Garry’s Mod</option></select></label>
+<label>SHA-256 du manifeste signé<input v-model.trim="attestForm.manifestSha256" maxlength="64" placeholder="64 caractères hexadécimaux"></label>
+<label>Environnement d’essai<input v-model.trim="attestForm.environment" maxlength="120"></label>
+<label>Version du moteur<input v-model.trim="attestForm.engineVersion" maxlength="80"></label>
+<label>Vérificateur<input v-model.trim="attestForm.verifier" maxlength="120"></label>
+<label>Date des essais<input type="date" v-model="attestForm.testedAt"></label>
+<div v-for="id in ATTEST_CHECKS" :key="id" class="attest-row">
+<span>{{id}}</span>
+<select v-model="attestForm.results[id].result"><option>Non testé</option><option>Réussi</option><option>Échoué</option></select>
+<input v-model.trim="attestForm.results[id].evidenceRef" maxlength="200" placeholder="Référence de preuve privée">
+</div>
+<div class="tools"><button class="primary" :disabled="busy" @click="issueAttestation">Émettre l’attestation</button></div>
 </section>
 <section v-if="admin&&!closed(r.status)" class="box form">
 <template v-if="r.kind.endsWith(' IP')">

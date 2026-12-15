@@ -168,3 +168,7 @@ body:has(.request-modal[open]){overflow:hidden}
 @media(max-width:480px){.request-head em{display:none}.request-modal footer button{font-size:.87rem;padding:.6rem}.request-modal form{gap:.7rem}}
 
 .cert small{overflow-wrap:anywhere}
+
+.attest-row{display:grid;grid-template-columns:minmax(0,1.1fr) 130px minmax(0,1fr);gap:8px;align-items:center;margin-top:6px}
+.attest-row span{font:13px ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+@media(max-width:560px){.attest-row{grid-template-columns:1fr}}

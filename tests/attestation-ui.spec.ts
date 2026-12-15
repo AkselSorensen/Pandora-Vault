@@ -1,0 +1,55 @@
+import {test,expect} from '@playwright/test'
+import {createHmac,createHash} from 'node:crypto'
+const ATTEST=['signed-manifest','file-hashes','no-secrets-in-zip','start-authorized','refuse-unauthorized-ip','refuse-revoked-license','refuse-wrong-version','refuse-tampered-file','refuse-expired-ticket','functions-stopped-on-disable','kimetsu-screen']
+const sha=(s:string)=>createHash('sha256').update(s).digest('hex')
+test('Émission d’une attestation par l’administration puis vérification publique',async({browser})=>{
+ const origin=process.env.APP_ORIGIN!
+ test.skip(!origin?.includes(':3101'),'Instance de test requise')
+ const adminCtx=await browser.newContext()
+ const admin=await adminCtx.newPage()
+ const headers={origin,'X-Shield':'1'}
+ const buf=Buffer.alloc(8)
+ buf.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30000)))
+ const h=createHmac('sha1',Buffer.from(process.env.ADMIN_TOTP!,'hex')).update(buf).digest()
+ const otp=String((h.readUInt32BE(h[19]&15)&0x7fffffff)%1000000).padStart(6,'0')
+ const login=await admin.request.post(origin+'/api/login',{headers,data:{email:process.env.ADMIN_EMAIL,password:process.env.ADMIN_PASSWORD,otp}})
+ expect(login.status()).toBe(200)
+ const client=await browser.newContext()
+ const page=await client.newPage()
+ const email=Date.now()+'-ui@example.org'
+ expect((await page.request.post(origin+'/api/register',{headers,data:{name:'Test UI',email,password:'test-ui-'+Date.now()}})).status()).toBe(200)
+ const {id}=await (await page.request.post(origin+'/api/request',{headers,data:{kind:'Protection',name:'Core UI '+Date.now(),description:'Protection UI'}})).json()
+ const payload=Buffer.from('livrable-ui-'+Date.now())
+ const deliver=await admin.request.post(origin+'/api/deliver',{headers,multipart:{payload:JSON.stringify({id}),file:{name:'livrable.zip',mimeType:'application/zip',buffer:payload}}})
+ expect(deliver.ok()).toBeTruthy()
+ expect((await admin.request.post(origin+'/api/review',{headers,data:{id,status:'Terminée',version:'1.0.0',maxServers:2}})).status()).toBe(200)
+ await admin.goto(origin)
+ await admin.getByText('DR-'+id,{exact:true}).click()
+ await expect(admin.getByText('Attestation par version')).toBeVisible()
+ await admin.getByLabel('SHA-256 du manifeste signé').fill(sha('manifest-ui'))
+ await admin.getByLabel('Environnement d’essai').fill('isolé-qa')
+ await admin.getByLabel('Version du moteur').fill('nanos-1.0')
+ await admin.getByLabel('Vérificateur').fill('V1')
+ await admin.getByLabel('Date des essais').fill('2026-12-15')
+ for(let i=0;i<ATTEST.length;i++){
+  const row=admin.locator('.attest-row').nth(i)
+  await row.locator('select').selectOption('Réussi')
+  await row.locator('input').fill('preuve-'+ATTEST[i])
+ }
+ await admin.getByRole('button',{name:'Émettre l’attestation'}).click()
+ const toast=admin.locator('.toast')
+ await expect(toast).toContainText('Attestation émise')
+ const publicId=(await toast.textContent())!.match(/Attestation émise · (\S+)/)![1]
+ expect(publicId).toMatch(/^[A-Za-z0-9_-]{24,40}$/)
+ const pdf=await admin.request.get(origin+'/api/certificate?id='+publicId+'&format=pdf')
+ expect(pdf.status()).toBe(200)
+ expect((await pdf.body()).subarray(0,5).toString()).toBe('%PDF-')
+ const verifier=await browser.newContext()
+ const v=await verifier.newPage()
+ await v.goto(origin+'/verifier/'+publicId)
+ await v.locator('#zip').setInputFiles({name:'livrable.zip',mimeType:'application/zip',buffer:payload})
+ await expect(v.locator('#verdict')).toHaveText('Document valide · fichier identique')
+ await v.locator('#zip').setInputFiles({name:'livrable.zip',mimeType:'application/zip',buffer:Buffer.from('autre contenu')})
+ await expect(v.locator('#verdict')).toHaveText('Fichier différent de celui attesté')
+ await adminCtx.close(); await client.close(); await verifier.close()
+})
