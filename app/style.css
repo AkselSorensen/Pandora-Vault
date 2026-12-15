@@ -212,6 +212,37 @@ body:has(.lp)::before{display:none}
  --text:#eceef2;--muted:#9aa1ae;--accent:#e11d48;--accent-hover:#be123c;
  --ok:#3ccf8e;--warn:#e6b34c;--bad:#ff6b73;
 }
-.dark .lp{filter:invert(1) hue-rotate(180deg)}
 .theme-toggle{width:2.4rem;height:2.4rem;display:grid;place-items:center;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--text);cursor:pointer;flex-shrink:0}
 .theme-toggle:hover{background:var(--panel-2)}
+
+/* Landing en mode sombre : couleurs explicites par classe (hors couche base, pour l’emporter sur les utilitaires). */
+.dark .lp{background-color:var(--bg);color:var(--text)}
+.dark .lp .bg-white{background-color:var(--panel)}
+.dark .lp .bg-white\/80{background-color:color-mix(in srgb,var(--panel) 85%,transparent)}
+.dark .lp .bg-white\/10{background-color:rgba(255,255,255,.06)}
+.dark .lp .bg-zinc-50,.dark .lp .bg-zinc-50\/70,.dark .lp .bg-zinc-50\/60,.dark .lp .bg-zinc-100,.dark .lp .bg-zinc-100\/80{background-color:var(--panel-2)}
+.dark .lp .bg-zinc-950{background-color:#18181b}
+.dark .lp .bg-rose-50,.dark .lp .bg-rose-50\/60{background-color:color-mix(in srgb,var(--accent) 14%,transparent)}
+.dark .lp .bg-rose-100\/80{background-color:color-mix(in srgb,var(--accent) 22%,transparent)}
+.dark .lp .bg-blue-50{background-color:rgba(59,130,246,.14)}
+.dark .lp .bg-emerald-50{background-color:color-mix(in srgb,var(--ok) 14%,transparent)}
+.dark .lp .from-rose-50\/70{--tw-gradient-from:color-mix(in srgb,var(--accent) 12%,transparent)}
+.dark .lp .via-white\/40{--tw-gradient-via:transparent}
+.dark .lp .bg-arch-grid{background-image:linear-gradient(to right,rgba(255,255,255,.04) 1px,transparent 1px),linear-gradient(to bottom,rgba(255,255,255,.04) 1px,transparent 1px)}
+.dark .lp .bg-dot-matrix{background-image:radial-gradient(rgba(255,255,255,.08) 1px,transparent 1px)}
+.dark .lp .text-zinc-950,.dark .lp .text-zinc-900,.dark .lp .text-zinc-800{color:var(--text)}
+.dark .lp .text-zinc-700,.dark .lp .text-zinc-600{color:#a1a1aa}
+.dark .lp .text-zinc-500{color:#8a8a93}
+.dark .lp .text-zinc-400{color:#71717a}
+.dark .lp .text-zinc-300{color:#c4c4cc}
+.dark .lp .text-rose-600,.dark .lp .text-rose-700{color:#fb7185}
+.dark .lp .text-rose-300{color:#fda4af}
+.dark .lp .text-emerald-700{color:#34d399}
+.dark .lp .text-blue-600{color:#60a5fa}
+.dark .lp .border-zinc-200,.dark .lp .border-zinc-200\/80,.dark .lp .border-zinc-200\/90,.dark .lp .border-zinc-200\/70,.dark .lp .border-zinc-100,.dark .lp .border-zinc-300,.dark .lp .border-t{border-color:var(--line)}
+.dark .lp .border-zinc-800,.dark .lp .border-zinc-800\/90,.dark .lp .border-zinc-800\/80{border-color:#27272a}
+.dark .lp .border-rose-200,.dark .lp .border-rose-200\/80,.dark .lp .border-emerald-200,.dark .lp .border-emerald-200\/80,.dark .lp .border-blue-200\/80{border-color:color-mix(in srgb,var(--accent) 30%,transparent)}
+.dark .lp .border-white\/15{border-color:rgba(255,255,255,.12)}
+.dark .lp .bg-rose-50\/60{background-color:color-mix(in srgb,var(--accent) 10%,transparent)}
+.dark .lp .shadow-card,.dark .lp .shadow-card-hover,.dark .lp .shadow-sm,.dark .lp .shadow-glow{box-shadow:0 1px 2px rgba(0,0,0,.5)}
+.dark .lp .bg-linear-to-b{background-image:linear-gradient(to bottom,var(--tw-gradient-from,transparent),transparent)}
