@@ -1,0 +1,1 @@
+export default {use:{channel:'chrome'},testMatch:'**/*.spec.ts',timeout:120000,expect:{timeout:30000}}

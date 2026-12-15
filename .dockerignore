@@ -1,0 +1,13 @@
+node_modules
+.env
+.shield
+.nuxt
+.output
+test-results
+.git
+*.dump
+*.log
+
+releases
+.runtime
+license.env

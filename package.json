@@ -1,0 +1,28 @@
+{
+  "name": "pandora-shield",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "nuxt build",
+    "test": "vitest run",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@iconify-json/lucide": "^1",
+    "@prisma/client": "6.19.0",
+    "@tailwindcss/vite": "^4",
+    "gsap": "^3.15.0",
+    "nuxt": "^4.2.0",
+    "pinia": "^3",
+    "prisma": "6.19.0",
+    "tailwindcss": "^4",
+    "vue": "^3.5.0",
+    "vue-router": "^4.6.4"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.55",
+    "luamin": "^1.0.4",
+    "typescript": "^5",
+    "vitest": "^3"
+  }
+}

@@ -1,0 +1,137 @@
+generator client {
+ provider = "prisma-client-js"
+}
+datasource db {
+ provider = "postgresql"
+ url = env("DATABASE_URL")
+}
+model User {
+ id Int @id @default(autoincrement())
+ createdAt DateTime @default(now())
+ name String
+ email String @unique
+ password String
+ admin Boolean
+}
+model Session {
+ id Int @id @default(autoincrement())
+ createdAt DateTime @default(now())
+ token String @unique
+ userId Int
+ expires DateTime
+}
+model Request {
+ id Int @id @default(autoincrement())
+ createdAt DateTime @default(now())
+ userId Int
+ kind String
+ name String
+ description String
+ language String
+ platform String
+ version String
+ host String
+ ip String
+ reference String
+ options String
+ licenseId Int?
+ scriptId Int?
+ entryId Int?
+ assignee Int?
+ status String
+}
+model Message {
+ id Int @id @default(autoincrement())
+ createdAt DateTime @default(now())
+ requestId Int
+ name String
+ body String
+ internal Boolean
+}
+model File {
+ id Int @id @default(autoincrement())
+ createdAt DateTime @default(now())
+ requestId Int
+ name String
+ hash String
+ manifest String
+ kind String
+ data Bytes
+}
+model Product {
+ id Int @id @default(autoincrement())
+ createdAt DateTime @default(now())
+ name String
+ language String
+ description String
+}
+model Script {
+ id Int @id @default(autoincrement())
+ createdAt DateTime @default(now())
+ userId Int
+ name String
+ description String
+ language String
+ platform String
+}
+model Version {
+ id Int @id @default(autoincrement())
+ createdAt DateTime @default(now())
+ scriptId Int
+ userId Int
+ version String
+}
+model License {
+ id Int @id @default(autoincrement())
+ createdAt DateTime @default(now())
+ userId Int
+ scriptId Int
+ key String
+ secret Bytes
+ digest String @unique
+ version String
+ status String
+ maxServers Int
+ expiresAt DateTime?
+ checkedAt DateTime?
+}
+model Server {
+ id Int @id @default(autoincrement())
+ createdAt DateTime @default(now())
+ userId Int
+ licenseId Int
+ name String
+ ip String
+ status String
+ checkedAt DateTime?
+}
+model Notice {
+ id Int @id @default(autoincrement())
+ createdAt DateTime @default(now())
+ userId Int
+ requestId Int?
+ body String
+ seen Boolean
+}
+model Audit {
+ id Int @id @default(autoincrement())
+ createdAt DateTime @default(now())
+ userId Int
+ action String
+ target String
+ detail String
+}
+model Log {
+ id Int @id @default(autoincrement())
+ createdAt DateTime @default(now())
+ licenseId Int?
+ ip String
+ script String
+ version String
+ reason String
+}
+model Nonce {
+ id Int @id @default(autoincrement())
+ createdAt DateTime @default(now())
+ token String @unique
+}

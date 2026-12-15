@@ -1,0 +1,19 @@
+name: pandora-shield
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: shield
+      POSTGRES_USER: shield
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?setup}
+    volumes: [database:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "shield"]
+      interval: 3s
+      timeout: 4s
+      retries: 30
+    ports: ["127.0.0.1:55439:5432"]
+volumes:
+  database:
+
