@@ -1,4 +1,4 @@
-local brand = "Sécurisé par Pandora Shield"
+local brand = "Sécurisé par Pandora Shield · __NAME__"
 local token = "__TOKEN__"
 local endpoint = "127.0.0.1:__PORT__"
 local expiry, sequence, active = 0, 0, false

@@ -2,14 +2,16 @@ import fs from 'node:fs'
 import {join,dirname,resolve} from 'node:path'
 import {createHash,randomBytes,sign,createPrivateKey,createHmac,createPublicKey} from 'node:crypto'
 import luamin from 'luamin'
-const [engine,id,version,source='shield/example.lua',portText='18473',origin=process.env.APP_ORIGIN]=process.argv.slice(2)
+const [engine,id,version,source='shield/example.lua',portText='18473',origin=process.env.APP_ORIGIN,nameArg]=process.argv.slice(2)
+const name=(nameArg||'Script '+id).trim()
+if(!/^[\p{L}\p{N} ._-]{1,60}$/u.test(name))throw Error('Nom d’addon invalide (lettres, chiffres, espaces, . _ - ; 60 caractères maximum)')
 const script=Number(id),port=Number(portText)
 if(!['gmod','nanos'].includes(engine)||!Number.isSafeInteger(script)||script<1||!version||!/^[a-zA-Z0-9._-]{1,60}$/.test(version)||!Number.isInteger(port)||port<1024||port>65535||!origin||!/^[0-9a-f]{64}$/.test(process.env.MASTER_KEY||''))throw Error('Usage depuis la racine : node --env-file=.env shield/pack.mjs gmod|nanos ID VERSION [source.lua] [port] [origine]')
 const key=createPrivateKey({format:'der',type:'pkcs8',key:Buffer.concat([Buffer.from('302e020100300506032b657004220420','hex'),createHmac('sha256',Buffer.from(process.env.MASTER_KEY,'hex')).update('sign').digest()])})
 const publicKey=createPublicKey(key).export({format:'pem',type:'spki'})
 const token=randomBytes(32).toString('hex')
 const read=file=>fs.readFileSync(file,'utf8')
-const code=read('shield/guard.lua').replace('__TOKEN__',token).replace('__PORT__',portText).replace('__ADAPTER__',()=>read('shield/'+engine+'.lua').replaceAll('__ID__',id)).replace('__FEATURE__',()=>read(source))
+const code=read('shield/guard.lua').replace('__NAME__',name).replace('__TOKEN__',token).replace('__PORT__',portText).replace('__ADAPTER__',()=>read('shield/'+engine+'.lua').replaceAll('__ID__',id)).replace('__FEATURE__',()=>read(source))
 const compact=luamin.minify(code)
 const folder='pandora-'+script
 const out=resolve('releases',engine+'-'+script+'-'+version+'-'+token.slice(0,8))
