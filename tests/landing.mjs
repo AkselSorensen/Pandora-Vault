@@ -11,6 +11,7 @@ for(const [width,height] of [[1440,900],[390,844]]){
  await page.goto('http://localhost:3000')
  await page.locator('.landing h1').waitFor()
  await page.waitForTimeout(1800)
+ assert.equal(await page.locator(".toast.bad").count(),0)
  await page.screenshot({path:'test-results/landing-'+width+'.png'})
  await page.getByText('Voir la démo',{exact:false}).click()
  await page.getByRole('button',{name:'IP refusée'}).click()

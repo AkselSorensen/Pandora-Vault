@@ -26,8 +26,9 @@ export default defineEventHandler(async e=>{
  rates.set(limiter,(rates.get(limiter)||0)+1)
  requireThat(rates.get(limiter)!<(['login','register'].includes(a)?20:300),'Trop de tentatives',429)
  if(a==='public-key')return {publicKey:publicKey()}
- const token=hash(getCookie(e,'shield')||'')
- const session=await db.session.findUnique({where:{token}})
+ const cookie=getCookie(e,'shield')
+ const token=hash(cookie||'')
+ const session=cookie?await db.session.findUnique({where:{token}}):null
  const me=session&&session.expires>new Date()?await db.user.findUnique({where:{id:session.userId},select:profile}):null
  if(a==='download'&&me){
  const id=Number(getQuery(e).id)
