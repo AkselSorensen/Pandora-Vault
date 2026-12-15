@@ -172,3 +172,10 @@ body:has(.request-modal[open]){overflow:hidden}
 .attest-row{display:grid;grid-template-columns:minmax(0,1.1fr) 130px minmax(0,1fr);gap:8px;align-items:center;margin-top:6px}
 .attest-row span{font:13px ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
 @media(max-width:560px){.attest-row{grid-template-columns:1fr}}
+
+.session-row{display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid var(--line);padding:8px 0}
+.session-row small{margin-top:2px}
+.metrics{margin-top:1.2rem}
+.metric-row{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);font-size:.92rem}
+.metric-row span{color:var(--muted)}
+.metric-row strong{font-size:1.1rem}

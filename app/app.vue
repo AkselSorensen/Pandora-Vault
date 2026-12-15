@@ -135,6 +135,24 @@ const count=(id:number)=>d.value.servers.filter((s:any)=>s.licenseId===id&&s.sta
 const kind=(s:string)=>({Protection:'Protection de code',Activation:'Activation de script','Ajout IP':'Ajout de serveur (IP)'} as any)[s]||s
 const color=(s:string)=>['Active','Approuvée','OK','Protégé'].includes(s)?'green':['Révoquée','Refusée','Expirée'].includes(s)?'red':s==='Terminée'?'':'amber'
 const home=computed(()=>view.value==='Tableau de bord')
+const sessions=ref<any[]>([])
+const metrics=ref<any>(null)
+async function loadSessions(){try{sessions.value=(await api('sessions')).sessions}catch{sessions.value=[]}}
+async function revokeSession(sid:number){await run(async()=>{await api('session-revoke',{id:sid});await loadSessions()})}
+watch(panel,v=>{if(v==='profile')loadSessions()})
+watch([view,admin],async()=>{if(admin.value&&view.value==='Tableau de bord'){try{metrics.value=await api('metrics')}catch{metrics.value=null}}})
+async function downloadFile(action:string,body:any,name:string){
+ await run(async()=>{
+  const res=await fetch('/api/'+action,{method:'POST',headers:{'X-Shield':'1','Content-Type':'application/json'},body:JSON.stringify(body)})
+  if(!res.ok){const t=await res.json().catch(()=>({}));throw new Error(t.error||'Export indisponible')}
+  const blob=await res.blob()
+  const url=URL.createObjectURL(blob)
+  const a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url)
+ })
+}
+function exportCsv(type:string){downloadFile('csv',{type},'pandora-'+type+'.csv')}
+function exportData(){downloadFile('export',{},'pandora-mes-donnees.json')}
+function badgeMarkdown(pid:string){return '[![Pandora Shield](/badge/'+pid+'.svg)](/verifier/'+pid+')'}
 const lists=computed<any>(()=>{const x=d.value;return {Demandes:x.requests,Scripts:x.scripts,Licences:x.licenses,Serveurs:x.servers,Clients:x.users.filter((u:any)=>u.role==='client'),Produits:x.products,Journaux:x.logs,Historique:x.audit}})
 function match(r:any){
  const l=lic(r.licenseId),s=script(r.scriptId||l?.scriptId)
@@ -203,7 +221,7 @@ async function issueAttestation(){
 <button class="bell" aria-label="Notifications" @click="panel==='notifications'?panel='':submit('seen',{})"><I n="bell"/><i v-if="d.notifications.some((n:any)=>!n.seen)"/></button>
 <button class="profile" @click="panel=panel==='profile'?'':'profile'"><b>{{d.me.name[0]}}</b><div>{{d.me.name}}<small>{{admin?'Administration':'Compte client'}}</small></div><I n="chevron-down"/></button>
 <div v-if="panel" class="popup box">
-<template v-if="panel==='profile'"><p>{{d.me.email}}</p><button @click="submit('logout',{})"><I n="log-out"/>Déconnexion</button></template>
+<template v-if="panel==='profile'"><p>{{d.me.email}}</p><h2>Sessions connectées</h2><div v-for="x in sessions" :key="x.id" class="session-row"><span>{{dt(x.createdAt,true)}}<small>{{x.current?'Cet appareil':'Autre appareil'}}</small></span><button v-if="!x.current" @click="revokeSession(x.id)">Fermer</button></div><button @click="submit('logout',{})"><I n="log-out"/>Déconnexion</button></template>
 <template v-else><h2>Notifications</h2><p v-if="!d.notifications.length">Aucune notification.</p><button v-for="n in d.notifications" :key="n.id" @click="n.requestId?run(()=>openRequest(n.requestId)):go('Licences')">{{n.body}} <small>{{dt(n.createdAt)}}</small></button></template>
 </div></header>
 <aside :class="{show:side}"><template v-for="([icon,v],i) in menu" :key="v">
@@ -214,12 +232,14 @@ async function issueAttestation(){
 <main class="workspace" @click="panel='';side=false">
 <h1>{{home?(admin?'Administration':'Bonjour '+d.me.name.split(' ')[0]+','):view==='Suivi'?'DR-'+r.id+' · '+r.name:label(view)}}</h1>
 <p v-if="home">{{admin?'Suivez les demandes, les licences et les contrôles DRM.':'Gérez vos scripts, licences et autorisations de serveurs.'}}</p>
+<div v-if="home&&admin&&metrics" class="box metrics"><div class="heading"><h2>Indicateurs de la semaine</h2></div><div class="metric-row"><span>Demandes reçues</span><strong>{{metrics.requestsLastWeek}}</strong></div><div class="metric-row"><span>Refus de validation</span><strong>{{metrics.refusalsLastWeek}}</strong></div><div class="metric-row"><span>Licences expirant sous 30 jours</span><strong>{{metrics.licencesExpiringIn30Days}}</strong></div><div class="metric-row"><span>Demandes par statut</span><span>{{metrics.requestsByStatus.map((x:any)=>x.status+' '+x.count).join(' · ')||'—'}}</span></div></div>
 <div v-if="home" class="stats">
 <button v-for="([icon,title,value,sub,v],idx) in stats" :key="title" @click="go(v)"><em><I :n="icon"/></em><div>{{title}}<strong>{{value}}</strong><span class="tag" :class="idx===3||idx===5?'amber':'green'">{{sub}}</span></div></button>
 </div>
 <div v-if="!home&&sections.length" class="tools">
 <input v-model="search" type="search" placeholder="Rechercher…" aria-label="Rechercher">
 <select v-if="['Demandes','Journaux','Serveurs','Licences'].includes(view)" v-model="filter"><option value="">Tous les statuts</option><option v-for="s in new Set(lists[view].map((x:any)=>x.status||x.reason))">{{s}}</option></select>
+<button v-if="!admin&&['Licences','Serveurs'].includes(view)" @click="exportCsv(view==='Licences'?'licences':'serveurs')"><I n="download"/>Exporter en CSV</button><button v-if="!admin&&view==='Licences'" @click="exportData()"><I n="download"/>Exporter mes données (JSON)</button><button v-if="admin&&view==='Journaux'" @click="exportCsv('journaux')"><I n="download"/>Exporter le journal (CSV)</button>
 <button v-if="view==='Serveurs'" @click="go(admin?'Autorisation':'Ajout IP')"><I n="plus"/>{{admin?'Ajouter une IP':'Demander une autorisation'}}</button>
 <button v-if="view==='Produits'" @click="go('Produit')">Créer un produit</button>
 <button v-if="view==='Demandes'&&!admin" @click="go('Protection')">Protéger un code</button>
@@ -279,7 +299,7 @@ SHA-256 · {{a.hash}}</pre></details></div>
 <template v-if="detail.attestations?.length">
 <h2>Certificats</h2>
 <div v-for="c in detail.attestations" :key="c.publicId" class="cert">
-<small>Attestation {{c.publicId}} · {{dt(c.createdAt,true)}}</small>
+<small>Attestation {{c.publicId}} · {{dt(c.createdAt,true)}}</small><small>Badge Markdown : <code>{{badgeMarkdown(c.publicId)}}</code></small>
 <div class="tools"><a class="tag" :href="'/api/certificate?id='+c.publicId+'&format=pdf'">Télécharger le certificat PDF</a><a class="tag" :href="'/api/certificate?id='+c.publicId+'&format=json'">JSON signé</a></div>
 </div>
 </template>
@@ -332,7 +352,7 @@ SHA-256 · {{a.hash}}</pre></details></div>
 <template v-if="d.attestations.some((a:any)=>a.scriptId===selected.id)">
 <h2>Certificats</h2>
 <div v-for="c in d.attestations.filter((a:any)=>a.scriptId===selected.id)" :key="c.publicId" class="cert">
-<small>Attestation {{c.publicId}} · {{dt(c.createdAt,true)}}</small>
+<small>Attestation {{c.publicId}} · {{dt(c.createdAt,true)}}</small><small>Badge Markdown : <code>{{badgeMarkdown(c.publicId)}}</code></small>
 <div class="tools"><a class="tag" :href="'/api/certificate?id='+c.publicId+'&format=pdf'">Certificat PDF</a><a class="tag" :href="'/api/certificate?id='+c.publicId+'&format=json'">JSON signé</a></div>
 </div>
 </template>

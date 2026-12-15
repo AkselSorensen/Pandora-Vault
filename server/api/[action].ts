@@ -164,7 +164,52 @@ export default defineEventHandler(async e=>{
  const {id:userId,admin}=me,scope=admin?{}:{userId},id=b.id
  if(a==='logout'){await db.session.deleteMany({where:{token}});deleteCookie(e,'shield',{path:'/'});return {ok:true}}
  if(a==='seen'){await db.notice.updateMany({where:{userId},data:{seen:true}});return {ok:true}}
+ if(a==='sessions'){
+ const rows=await db.session.findMany({where:{userId,expires:{gt:new Date()}},select:{id:true,createdAt:true,expires:true,token:true},orderBy:{id:'desc'}})
+ return {sessions:rows.map(x=>({id:x.id,createdAt:x.createdAt,expires:x.expires,current:x.token===token}))}
+ }
+ if(a==='session-revoke'){
+ const sid=Number(b.id)
+ requireThat(Number.isSafeInteger(sid)&&sid>0,'Session invalide')
+ await db.session.deleteMany({where:{id:sid,userId}})
+ return {ok:true}
+ }
+ if(a==='export'){
+ const [requests,licenses,servers,scripts]=await Promise.all([
+ db.request.findMany({where:{userId},select:{id:true,kind:true,name:true,status:true,version:true,createdAt:true},orderBy:{id:'asc'}}),
+ db.license.findMany({where:{userId},omit:visibleLicense,orderBy:{id:'asc'}}),
+ db.server.findMany({where:{userId},select:{id:true,licenseId:true,name:true,ip:true,status:true,checkedAt:true},orderBy:{id:'asc'}}),
+ db.script.findMany({where:{userId},select:{id:true,name:true,language:true,platform:true,createdAt:true},orderBy:{id:'asc'}})
+ ])
+ setResponseHeaders(e,{'content-type':'application/json','content-disposition':'attachment; filename="pandora-mes-donnees.json"'})
+ return {exportedAt:new Date().toISOString(),requests,licenses,servers,scripts}
+ }
+ if(a==='csv'){
+ const type=String(b.type||'')
+ const esc=(v:unknown)=>'"'+String(v??'').replace(/"/g,'""')+'"'
+ let header:string[],rows:unknown[][]
+ if(type==='licences'){
+ const list=await db.license.findMany({where:{...scope},omit:visibleLicense,orderBy:{id:'asc'}})
+ header=['id','script','statut','serveurs_max','expiration','dernier_controle']
+ rows=list.map(l=>[l.id,l.scriptId,l.status,l.maxServers,l.expiresAt?l.expiresAt.toISOString():'',l.checkedAt?l.checkedAt.toISOString():''])
+ }else if(type==='serveurs'){
+ const list=await db.server.findMany({where:{...scope},orderBy:{id:'asc'}})
+ header=['id','licence','nom','ip','statut','dernier_controle']
+ rows=list.map(x=>[x.id,x.licenseId,x.name,x.ip,x.status,x.checkedAt?x.checkedAt.toISOString():''])
+ }else if(type==='journaux'){
+ requireThat(admin,'Accès administrateur requis',403)
+ const list=await db.log.findMany({orderBy:{id:'desc'},take:5000})
+ header=['date','ip','licence','script','version','resultat']
+ rows=list.map(l=>[l.createdAt.toISOString(),l.ip,l.licenseId??'',l.script,l.version,l.reason])
+ }else throw new Failure('Export inconnu')
+ setResponseHeaders(e,{'content-type':'text/csv; charset=utf-8','content-disposition':'attachment; filename="pandora-'+type+'.csv"'})
+ return '\uFEFF'+[header.map(esc).join(','),...rows.map(r=>r.map(esc).join(','))].join('\r\n')
+ }
  if(a==='state'){
+ if(Math.random()<0.03){
+ await db.session.deleteMany({where:{expires:{lt:new Date()}}})
+ await db.log.deleteMany({where:{createdAt:{lt:new Date(Date.now()-400*86400000)}}})
+ }
  const soon=new Date(Date.now()+14*86400000)
  for(const l of await db.license.findMany({where:{...(admin?{}:{userId}),status:'Active',expiresAt:{gt:new Date(),lte:soon}}})){
  const body='Licence expire bientôt · #'+l.id
@@ -257,6 +302,16 @@ export default defineEventHandler(async e=>{
  return ok
  }
  requireThat(admin,'Accès administrateur requis',403)
+ if(a==='metrics'){
+ const weekAgo=new Date(Date.now()-7*86400000), soon=new Date(Date.now()+30*86400000)
+ const [byStatus,recent,expiring,refusals]=await Promise.all([
+ tx.request.groupBy({by:['status'],_count:{_all:true}}),
+ tx.request.count({where:{createdAt:{gte:weekAgo}}}),
+ tx.license.count({where:{status:'Active',expiresAt:{gt:new Date(),lte:soon}}}),
+ tx.log.count({where:{createdAt:{gte:weekAgo},reason:{not:'OK'}}})
+ ])
+ return {requestsByStatus:byStatus.map(x=>({status:x.status,count:x._count._all})),requestsLastWeek:recent,licencesExpiringIn30Days:expiring,refusalsLastWeek:refusals}
+ }
  await tx.audit.create({data:{userId,action:a,target:String(id||b.entryId||b.licenseId||'Création'),detail:field('status')}})
  const status=()=>{requireThat(['Active','Suspendue','Révoquée'].includes(b.status));return b.status as string}
  const limits=()=>{

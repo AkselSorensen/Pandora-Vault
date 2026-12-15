@@ -4,6 +4,8 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger'
 const emit=defineEmits<{access:[signup:boolean]}>()
 const root=ref<HTMLElement>()
 const approved=ref(true)
+const publicStats=ref<{licencesActives:number,serveursAutorises:number}|null>(null)
+fetch('/public-stats').then(r=>r.ok?r.json():null).then(v=>{publicStats.value=v}).catch(()=>{})
 const steps=[
  ['Déposez votre script','Indiquez le jeu, la version et les fonctions à protéger. Joignez vos fichiers Lua ou une archive ZIP depuis votre espace client.'],
  ['Échangez avec l’équipe','L’équipe examine votre addon et précise avec vous le périmètre et le prix. Les échanges restent dans votre dossier.'],
@@ -100,6 +102,7 @@ function jump(id:string){document.getElementById(id)?.scrollIntoView({behavior:m
   <a href="#protection" @click.prevent="jump('protection')">Voir la démo</a>
  </div>
  <p class="games enter">Garry’s Mod · nanos world</p>
+ <p v-if="publicStats" class="games enter">{{publicStats.licencesActives}} licences actives · {{publicStats.serveursAutorises}} serveurs autorisés</p>
 </section>
 
 <section class="wrap block-section reveal" id="protection">
