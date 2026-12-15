@@ -193,6 +193,7 @@ function jump(id:string){document.getElementById(id)?.scrollIntoView({behavior:m
   <article class="feature reveal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z"/><circle cx="12" cy="11" r="2"/></svg><h3>Attestation par version <small>en préparation</small></h3><p>Un certificat par version livrée, avec son empreinte SHA-256, à vérifier publiquement.</p></article>
   <article class="feature reveal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg><h3>Vue joueur</h3><p>Un message clair s’affiche quand les fonctions protégées sont arrêtées. Le serveur de jeu reste en ligne.</p></article>
  </div>
+<p class="example-link"><a href="/exemple-certificat.pdf" target="_blank" rel="noopener">Voir un exemple de certificat</a> · document d’exemple, non valide</p>
 </section>
 
 <section id="parcours" class="wrap block-section">
@@ -424,5 +425,7 @@ details p{margin-top:12px;font-size:.97rem}
 .feature h3{font-size:1.15rem;margin-top:18px}
 .feature h3 small{display:inline;margin:0 0 0 8px;font:500 11px/1 "JetBrains Mono",monospace;text-transform:uppercase;color:var(--dim);border:1px solid var(--line-2);border-radius:999px;padding:4px 8px;letter-spacing:.06em}
 .feature p{margin-top:10px;font-size:.95rem}
+.example-link{margin-top:24px;color:var(--muted);font-size:.95rem}
+.example-link a{color:var(--accent);font-weight:600}
 @media(max-width:410px){.links{gap:16px}.landing .red{padding:.75rem 1rem}}
 </style>

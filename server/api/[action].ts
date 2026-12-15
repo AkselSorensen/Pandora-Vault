@@ -115,6 +115,12 @@ export default defineEventHandler(async e=>{
  if(!inserted.count)reason='Rejeu'
  }
  await tx.log.create({data:{ip:addr,reason,script:String(script),version,licenseId:l?.id}})
+ if(l&&reason!=='OK'){
+ const recent=await tx.log.count({where:{licenseId:l.id,reason:{not:'OK'},createdAt:{gte:new Date(Date.now()-600000)}}})
+ const body='Refus répétés · licence #'+l.id
+ const alerted=await tx.notice.findFirst({where:{body,createdAt:{gte:new Date(Date.now()-3600000)}}})
+ if(recent>=5&&!alerted)for(const u of await tx.user.findMany({where:{admin:true}}))await tx.notice.create({data:{userId:u.id,body,seen:false}})
+ }
  if(!l||!server||reason!=='OK')return null
  const checkedAt=new Date()
  await tx.license.update({where:{id:l.id},data:{checkedAt}})
@@ -159,6 +165,11 @@ export default defineEventHandler(async e=>{
  if(a==='logout'){await db.session.deleteMany({where:{token}});deleteCookie(e,'shield',{path:'/'});return {ok:true}}
  if(a==='seen'){await db.notice.updateMany({where:{userId},data:{seen:true}});return {ok:true}}
  if(a==='state'){
+ const soon=new Date(Date.now()+14*86400000)
+ for(const l of await db.license.findMany({where:{...(admin?{}:{userId}),status:'Active',expiresAt:{gt:new Date(),lte:soon}}})){
+ const body='Licence expire bientôt · #'+l.id
+ if(!await db.notice.findFirst({where:{userId:l.userId,body}}))await db.notice.create({data:{userId:l.userId,body,seen:false}})
+ }
  const query={where:scope,orderBy:newest}
  const [users,requests,scripts,licenses,servers,versions,products,notifications,logs,audit,attestations]=await Promise.all([
  admin?db.user.findMany({select:profile}):[me],db.request.findMany(query),db.script.findMany(query),db.license.findMany({...query,omit:visibleLicense}),db.server.findMany(query),db.version.findMany(query),db.product.findMany(),db.notice.findMany({where:{userId},orderBy:newest,take:50}),admin?db.log.findMany({orderBy:newest,take:500}):[],admin?db.audit.findMany({orderBy:newest,take:500}):[],db.attestation.findMany({where:scope,select:{publicId:true,createdAt:true,scriptId:true},orderBy:newest})])
@@ -216,6 +227,21 @@ export default defineEventHandler(async e=>{
  }
  const hostRequired=['Ajout IP','Modification IP'].includes(kind)
  requireThat(!source||(!uploads.length&&kind==='Protection')||b.owned===true,'Confirmez vos droits sur le code')
+ if(kind==='Ajout IP'&&Array.isArray(b.ips)){
+ requireThat(b.ips.length>=1&&b.ips.length<=20,'Entre 1 et 20 adresses')
+ const addresses=b.ips.map((x:unknown)=>ip(String(x)))
+ requireThat(new Set(addresses).size===addresses.length,'Adresses en double')
+ const description=field('description',true,8000)
+ const ids:number[]=[]
+ for(const address of addresses){
+ const row=await tx.request.create({data:{userId,kind,status:'Reçue',name:script?.name||'',description,language:'',version:'',platform:'',host:entry?.name||script?.name||'',ip:address,reference:'',options:'',licenseId:l?.id,scriptId:l?.scriptId,entryId:null}})
+ await tx.message.create({data:{requestId:row.id,name:me.name,body:description,internal:false}})
+ await tx.message.create({data:{name:'Pandora Shield',requestId:row.id,body:'Demande reçue',internal:false}})
+ ids.push(row.id)
+ }
+ await alertAdmins(kind+' · '+(script?.name||'')+' · '+addresses.length+' adresse(s)',ids[0])
+ return {id:ids[0],ids}
+ }
  const r=await tx.request.create({data:{userId,kind,status:'Reçue',name:script?.name||product?.name||field('name',true),description:field('description',kind==='Assistance'||kind.endsWith(' IP'),8000),language:product?.language||field('language'),version:field('version',kind==='Mise à jour'),platform:field('platform'),host:entry?.name||script?.name||'',ip:hostRequired?ip(field('ip',true)):entry?.ip||'',reference:field('reference',!!product),options:field('options'),licenseId:l?.id,scriptId:l?.scriptId,entryId:entry?.id}})
  if(source&&(uploads.length||kind==='Mise à jour'))await put(r.id,'Source')
  if((kind.endsWith(' IP')||['Protection','Activation'].includes(kind))&&r.description)await tx.message.create({data:{requestId:r.id,name:me.name,body:r.description,internal:false}})

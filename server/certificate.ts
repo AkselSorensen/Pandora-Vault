@@ -3,7 +3,7 @@ import QRCode from 'qrcode'
 import type {SignedAttestation} from './attestation'
 
 // Certificat PDF d’une attestation : noir et rouge, sans nom de client ni nom de projet, sans preuve interne.
-export async function certificatePdf(doc:SignedAttestation,origin:string){
+export async function certificatePdf(doc:SignedAttestation,origin:string,example=false){
  const b=doc.body
  const url=origin.replace(/\/$/,'')+'/verifier/'+b.publicId
  const pdf=await PDFDocument.create()
@@ -13,6 +13,7 @@ export async function certificatePdf(doc:SignedAttestation,origin:string){
  const red=rgb(0.82,0.2,0.24), white=rgb(0.95,0.95,0.96), grey=rgb(0.62,0.65,0.7), line=rgb(0.16,0.18,0.22)
  page.drawRectangle({x:0,y:0,width:595,height:842,color:rgb(0.03,0.03,0.04)})
  page.drawText('PANDORA SHIELD',{x:48,y:790,size:10,font:bold,color:red})
+ if(example)page.drawText('EXEMPLE · document non valide',{x:48,y:806,size:9,font:bold,color:red})
  page.drawText('Attestation de protection et d’intégrité',{x:48,y:760,size:20,font:bold,color:white})
  page.drawText('Attestation interne. Elle ne certifie pas un audit indépendant du code.',{x:48,y:738,size:9,font,color:grey})
  const qr=await pdf.embedPng(await QRCode.toBuffer(url,{type:'png',margin:1,width:220,color:{dark:'#000000',light:'#ffffff'}}))

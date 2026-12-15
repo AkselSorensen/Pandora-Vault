@@ -3,6 +3,7 @@ import {gsap} from "gsap"
 import Landing from './Landing.vue'
 import {createPinia,defineStore} from 'pinia'
 import icons from './icons.json'
+import {serverHealth} from '../server/health'
 const I=defineComponent({props:{n:String},setup(p){return ()=>h('svg',{viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':1.75,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':true,innerHTML:((icons.icons as any)[p.n!]||icons.icons['file-text']).body})}})
 const useSession=defineStore('session',()=>({data:ref<any>(null)}))
 const store=useSession(createPinia())
@@ -70,10 +71,12 @@ function ask(kind='Protection',data:any={}){
  nextTick(()=>{dialog.value?.showModal();if(dialog.value)animateIn(dialog.value);dialog.value?.querySelector<HTMLElement>('select:enabled,input:enabled:not([readonly]),textarea')?.focus()})
 }
 function dismiss(){if(!busy.value)dialog.value?.close()}
+const refusals=computed(()=>{const logs=(d.value?.logs||[]).filter((x:any)=>x.reason!=='OK');const byReason:Record<string,number>={};const byLicence:Record<string,number>={};for(const x of logs){byReason[x.reason]=(byReason[x.reason]||0)+1;const k=x.licenseId?'#'+x.licenseId:'Inconnue';byLicence[k]=(byLicence[k]||0)+1}return {total:logs.length,byReason:Object.entries(byReason).sort((a,b)=>b[1]-a[1]),byLicence:Object.entries(byLicence).sort((a,b)=>b[1]-a[1]).slice(0,5)}})
 async function sendRequest(){
  if(busy.value)return
  failure.value=''
  const data={...draft.value}
+ if(data.kind==='Ajout IP'){const list=String(data.ip||'').split(/[\s,;]+/).filter(Boolean);if(list.length>1)data.ips=list;else data.ip=list[0]||''}
  if(ipRequest.value&&(!data.licenseId||!data.ip||!data.description)){failure.value='Sélectionnez un script et renseignez l’adresse IP et le message.';return}
  if(!ipRequest.value&&(!data.name||!data.description)){failure.value='Indiquez le nom du script et votre message.';return}
  busy.value=true
@@ -223,6 +226,7 @@ async function issueAttestation(){
 <button v-if="view==='Journaux'" @click="go('Historique')">Historique administratif</button>
 <button aria-label="Actualiser" @click="run(refresh)"><I n="refresh-cw"/></button>
 </div>
+<div v-if="view==='Journaux'&&admin" class="box" style="margin-top:1rem"><strong>{{refusals.total}} refus sur les 500 dernières validations</strong><p>Par motif : <span v-for="[k,n] in refusals.byReason" :key="k" class="tag">{{k}} · {{n}}</span></p><p>Licences les plus refusées : <span v-for="[k,n] in refusals.byLicence" :key="k" class="tag">{{k}} · {{n}}</span></p></div>
 <div :class="{dashboard:home}">
 <section v-for="v in sections" :key="v" class="box" :class="v">
 <div class="heading"><h2><I :n="menu.find(a=>a[1]===v)?.[0]||'code-xml'"/>{{v==='Actions'?'Actions rapides':home&&v==='Licences'?'Aperçu des licences':label(v)+(home&&v==='Demandes'?' récentes':'')}}</h2>
@@ -235,7 +239,7 @@ async function issueAttestation(){
 <tr v-if="v==='Demandes'" @click="run(()=>openRequest(x.id))"><td><button class="plain">DR-{{x.id}}</button></td><td>{{kind(x.kind)}}</td><td>{{x.name}}</td><td>{{dt(x.createdAt)}}</td><td><span class="tag" :class="color(x.status)">{{x.status}}</span></td><template v-if="admin"><td>{{user(x.userId)}}</td><td>{{user(x.assignee)}}</td></template></tr>
 <tr v-if="v==='Scripts'" @click="go('Script',x)"><td><button class="plain"><I n="layers"/>{{x.name}}</button></td><td><span class="tag">v{{version(x.id)?.version}}</span></td><td><span class="tag green">Signé</span></td><td>{{d.licenses.filter((a:any)=>a.scriptId===x.id).reduce((n:number,l:any)=>n+count(l.id),0)}} serveur(s)</td><template v-if="!home"><td>{{x.language}}</td><td>{{dt(version(x.id)?.createdAt)}}</td></template></tr>
 <tr v-if="v==='Licences'" @click="editLicense(x)"><td><button class="plain">#{{x.id}} · {{x.key}}</button></td><td>{{script(x.scriptId)?.name}}</td><td><span class="tag" :class="color(status(x))">{{status(x)}}</span></td><template v-if="!home"><td>{{dt(x.createdAt)}}</td><td>{{dt(x.expiresAt)}}</td><td>{{count(x.id)}} / {{x.maxServers}}</td><td>{{dt(x.checkedAt,true)}}</td></template></tr>
-<tr v-if="v==='Serveurs'"><td>{{x.name}}</td><td>{{x.ip}}</td><td>{{script(lic(x.licenseId).scriptId)?.name}}</td><td>#{{x.licenseId}}</td><td>{{dt(x.createdAt)}}</td><td>{{dt(x.checkedAt,true)}}</td><td>{{x.status}}</td><td>{{admin?user(x.userId):d.me.name}}</td><td v-if="x.status!=='Révoquée'"><button @click="editServer(x,admin?'Autorisation':'Modification IP')">{{admin?'Modifier':'Demander une modification'}}</button><button v-if="!admin" @click="editServer(x,'Suppression IP')">Demander le retrait</button></td></tr>
+<tr v-if="v==='Serveurs'"><td>{{x.name}}</td><td>{{x.ip}}</td><td>{{script(lic(x.licenseId).scriptId)?.name}}</td><td>#{{x.licenseId}}</td><td>{{dt(x.createdAt)}}</td><td>{{dt(x.checkedAt,true)}} <span class="tag" :class="serverHealth(x.checkedAt).tone">{{serverHealth(x.checkedAt).label}}</span></td><td>{{x.status}}</td><td>{{admin?user(x.userId):d.me.name}}</td><td v-if="x.status!=='Révoquée'"><button @click="editServer(x,admin?'Autorisation':'Modification IP')">{{admin?'Modifier':'Demander une modification'}}</button><button v-if="!admin" @click="editServer(x,'Suppression IP')">Demander le retrait</button></td></tr>
 <tr v-if="v==='Clients'"><td><button @click="go('Client',x)">{{x.name}}</button></td><td>{{x.email}}</td><td>{{dt(x.createdAt)}}</td></tr>
 <tr v-if="v==='Produits'"><td><button @click="go('Produit',x)">{{x.name}}</button></td><td>{{x.language}}</td><td>{{x.description}}</td></tr>
 <tr v-if="v==='Journaux'"><td>{{dt(x.createdAt,true)}}</td><td>{{x.ip}}</td><td>{{x.licenseId}}</td><td>{{x.script}}</td><td>{{x.version}}</td><td>{{x.reason}}</td></tr>
@@ -366,7 +370,7 @@ SHA-256 · {{a.hash}}</pre></details></div>
 </select></label>
 <p v-if="!eligible.length">Une licence active est nécessaire pour demander une autorisation IP.</p>
 <template v-else>
-<label>Adresse IP<input v-model.trim="draft.ip" :readonly="draft.kind==='Suppression IP'" required maxlength="45" placeholder="IPv4 ou IPv6" autocomplete="off"></label>
+<label v-if="draft.kind==='Ajout IP'">Adresse IP (une ou plusieurs)<textarea v-model.trim="draft.ip" required maxlength="2000" rows="3" placeholder="Une ou plusieurs adresses, séparées par des retours à la ligne ou des virgules (20 maximum)"/></label><label v-else>Adresse IP<input v-model.trim="draft.ip" :readonly="draft.kind==='Suppression IP'" required maxlength="45" placeholder="IPv4 ou IPv6" autocomplete="off"></label>
 <label>Message à l’administrateur<textarea v-model.trim="draft.description" required maxlength="8000" rows="3" placeholder="Précisez le serveur concerné et le motif de votre demande…"/></label>
 </template></template>
 <template v-else><div class="request-types"><button type="button" v-for="k in ['Protection','Activation']" :aria-pressed="draft.kind===k" @click="draft.kind=k" :disabled="busy"><I :n="k==='Protection'?'shield-check':'key-round'"/>{{k}}</button></div>
